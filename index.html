@@ -1182,6 +1182,7 @@
   <div class="session-panel" id="sessionPanel" onclick="event.stopPropagation()"></div>
 </div>
 
+<script src="lib/salto.js"></script>
 <script>
 // ─── Session IDB helpers (shared physiq schema: DB 'physiq' v3) ──────────────
 const _SESSION_TTL = 24 * 60 * 60 * 1000;
@@ -1234,7 +1235,7 @@ function clearSession() {
 }
 
 // ─── State ────────────────────────────────────────────────────
-const G = 9.81;
+// Flight-time maths, FPS probing and recorder MIME live in lib/salto.js (shared with Escaleras).
 let jumps          = [];
 let videoJumpCount = 0;
 let fps            = 60;
@@ -1461,8 +1462,7 @@ function toggleRecording() {
 
 function startRecording() {
   recChunks = [];
-  const mime = (['video/mp4','video/webm;codecs=h264','video/webm','video/ogg']
-    .find(t => MediaRecorder.isTypeSupported(t))) || '';
+  const mime = Salto.recorderMime();
 
   mediaRecorder = new MediaRecorder(cameraStream, mime ? { mimeType: mime } : {});
   mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
@@ -1549,10 +1549,10 @@ function onMeta() {
 }
 
 async function onDataLoaded() {
-  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-    const detected = await probeFPS(video);
+  if (Salto.canProbeFPS()) {
+    const detected = await Salto.probeFPS(video);
     if (detected) {
-      fps = snapFPS(detected);
+      fps = Salto.snapFPS(detected);
       fpsDetected = true;
       updateFPSChip();
     }
@@ -1613,44 +1613,6 @@ function doStep(dir) {
 }
 
 // ─── FPS probing ───────────────────────────────────────────────
-function probeFPS(v) {
-  return new Promise(resolve => {
-    const times = [];
-    let live = true;
-
-    const cleanup = () => { live = false; v.pause(); v.currentTime = 0; };
-
-    const cb = (_, meta) => {
-      if (!live) return;
-      times.push(meta.mediaTime);
-      if (times.length >= 8) {
-        cleanup();
-        const diffs = [];
-        for (let i = 1; i < times.length; i++) {
-          const d = times[i] - times[i - 1];
-          if (d > 0.001) diffs.push(d);
-        }
-        if (!diffs.length) { resolve(null); return; }
-        const avg = diffs.reduce((a, b) => a + b, 0) / diffs.length;
-        resolve(Math.round(1 / avg));
-      } else {
-        v.requestVideoFrameCallback(cb);
-      }
-    };
-
-    v.muted = true;
-    v.requestVideoFrameCallback(cb);
-    v.play().catch(() => { live = false; resolve(null); });
-
-    setTimeout(() => { if (!live) return; cleanup(); resolve(null); }, 3500);
-  });
-}
-
-function snapFPS(raw) {
-  const std = [24, 25, 30, 50, 60, 120, 240];
-  return std.reduce((a, b) => Math.abs(b - raw) < Math.abs(a - raw) ? b : a);
-}
-
 // ─── FPS chip ─────────────────────────────────────────────────
 function updateFPSChip() {
   document.getElementById('fps-chip-txt').textContent = fps + ' fps';
@@ -1859,7 +1821,7 @@ function syncResultPanel() {
 
   if (hb) {
     const t = marks.landing - marks.takeoff;
-    const h = (G * t * t) / 8 * 100;
+    const h = Salto.alturaCm(t);
     document.getElementById('flight-time').textContent = Math.round(t * 1000) + ' ms';
     document.getElementById('height-val').textContent  = h.toFixed(1);
   } else {
@@ -1899,7 +1861,7 @@ function updateScrubberMarkers() {
 function saveJump() {
   if (marks.takeoff === null || marks.landing === null) return;
   const t = marks.landing - marks.takeoff;
-  const h = parseFloat(((G * t * t) / 8 * 100).toFixed(1));
+  const h = parseFloat(Salto.alturaCm(t).toFixed(1));
   const note = currentNote;
   videoJumpCount++;
   jumps.push({

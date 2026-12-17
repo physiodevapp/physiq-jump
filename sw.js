@@ -1,9 +1,10 @@
-const CACHE_NAME = 'physiq-jump-v13';
+const CACHE_NAME = 'physiq-jump-v14';
 
 const SHELL = [
   '/physiq/jump/',
   '/physiq/jump/index.html',
   '/physiq/jump/manifest.json',
+  '/physiq/jump/lib/salto.js',
 ];
 
 self.addEventListener('install', e => {
