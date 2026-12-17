@@ -40,12 +40,15 @@ git commit -m "short imperative title" -m "description when needed"
 
 | File | Role |
 |------|------|
-| `index.html` | DOM structure, all embedded CSS, and all JavaScript |
+| `index.html` | DOM structure, all embedded CSS, and the app JavaScript |
+| `lib/salto.js` | Flight-time height (`alturaCm`), FPS probing/snapping, recorder MIME. UI-free global `Salto` — **shared**: Escaleras copies it at build time from the hub (`physiq/jump/lib/salto.js`) |
 | `manifest.json` | PWA manifest (name: "PhysiQ · Saltos", scope: `/physiq/jump/`) |
-| `sw.js` | Service Worker (`physiq-jump-v13`, shell-only cache) |
+| `sw.js` | Service Worker (`physiq-jump-v14`, shell-only cache) |
 | `favicon.svg` | App icon |
 
-All IDB helpers (`_openDB`, `readSession`, `writeSession`, `clearSession`) are **inlined** directly in `index.html` — there is no `lib/session.js`. Unlike most other satellites, there is no separate `app.js`.
+All IDB helpers (`_openDB`, `readSession`, `writeSession`, `clearSession`) are **inlined** directly in `index.html` — there is no `lib/session.js`. Unlike most other satellites, there is no separate `app.js`; the only external script is `lib/salto.js`.
+
+**Shared module rules:** keep `lib/salto.js` free of DOM/UI and of app state, and keep its public API stable — Escaleras depends on it. `deploy.yml` already copies `lib/*.js` to `physiq/jump/lib/`; if you rename or move it, tell Escaleras.
 
 ## Design System
 
@@ -84,10 +87,10 @@ PhysiQ-Jump is **video-based**, not sensor-based. There is no `DeviceMotionEvent
 7. Metrics compute live in `syncResultPanel()`; user taps "Guardar" to push to `jumps[]`
 8. Repeat for additional jumps; tap "Finalizar" to return to home
 
-**Height formula:**
+**Height formula** (`Salto.alturaCm` in `lib/salto.js`):
 ```js
 const t = marks.landing - marks.takeoff;  // flight time (seconds)
-const h = (G * t * t) / 8 * 100;         // height (cm), G = 9.81
+const h = Salto.alturaCm(t);             // (G * t * t) / 8 * 100 — height (cm), G = 9.81
 ```
 Standard ballistic flight-time formula: `h = g·t²/8`, converted to centimeters.
 
@@ -107,7 +110,7 @@ Standard ballistic flight-time formula: `h = g·t²/8`, converted to centimeters
 
 ## FPS Detection
 
-`probeFPS(video)` uses `HTMLVideoElement.requestVideoFrameCallback` to sample 8 consecutive frame timestamps, computes average inter-frame interval, then snaps to the nearest standard value via `snapFPS()`: `[24, 25, 30, 50, 60, 120, 240]`. Falls back to 60 fps if probing fails or the API is unavailable.
+`Salto.probeFPS(video)` uses `HTMLVideoElement.requestVideoFrameCallback` to sample 8 consecutive frame timestamps, computes average inter-frame interval, then snaps to the nearest standard value via `Salto.snapFPS()`: `[24, 25, 30, 50, 60, 120, 240]`. Falls back to 60 fps if probing fails or the API is unavailable.
 
 User can override manually via the FPS bottom sheet (`#fps-overlay`): preset buttons 30 / 60 / 120 / 240 plus a custom number input. The active FPS is shown as a chip in the analyzer sub-header.
 
